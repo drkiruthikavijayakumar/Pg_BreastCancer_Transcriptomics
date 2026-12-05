@@ -1,5 +1,5 @@
 # ==============================================================================
-# 00_pipeline_functions.R — Reusable limma & DESeq2 Pipeline Functions
+# 00_pipeline_functions.R — Reusable limma (lowest adj.P.Val) & DESeq2 Functions
 # ==============================================================================
 
 library(limma)
@@ -8,7 +8,7 @@ library(org.Hs.eg.db)
 library(AnnotationDbi)
 library(ggplot2)
 
-# --- FUNCTION 1: Clean Microarray Matrix (log2 check + remove /// & lnc- + avereps) ---
+# --- FUNCTION 1: Clean Microarray Matrix (log2 check + remove /// & lnc-) ---
 prepare_microarray <- function(expr, gene_symbols) {
   # 1. Auto-check & apply log2 if raw intensities
   qx <- as.numeric(quantile(expr, c(0, 0.25, 0.5, 0.75, 0.99, 1.0), na.rm = TRUE))
@@ -30,16 +30,18 @@ prepare_microarray <- function(expr, gene_symbols) {
   expr_clean <- expr[valid, , drop = FALSE]
   sym_clean  <- gene_symbols[valid]
   
-  # 3. Collapse duplicate probes per gene
-  expr_gene <- avereps(expr_clean, ID = sym_clean)
-  return(expr_gene)
+  # 3. Assign unique probe IDs & attach gene symbols for lowest-adj.P.Val selection
+  rownames(expr_clean) <- paste0("P_", seq_len(nrow(expr_clean)))
+  names(sym_clean) <- rownames(expr_clean)
+  attr(expr_clean, "gene_symbols") <- sym_clean
+  return(expr_clean)
 }
 
-# --- FUNCTION 2: Run limma + Save CSVs + 300-DPI Volcano Plot ---
+# --- FUNCTION 2: Run limma + Keep Lowest adj.P.Val Probe + Volcano Plot ---
 run_limma_pipeline <- function(expr_gene, group, dataset_id, title_text) {
-  # Ensure Control/Normal is level 1, Infected/Tumor is level 2
   lvls <- levels(group)
   stopifnot(length(lvls) == 2)
+  sym_map <- attr(expr_gene, "gene_symbols")
   
   design <- model.matrix(~ 0 + group)
   colnames(design) <- lvls
@@ -50,14 +52,22 @@ run_limma_pipeline <- function(expr_gene, group, dataset_id, title_text) {
   fit2 <- eBayes(contrasts.fit(fit, contrast_mat))
   
   res <- topTable(fit2, number = Inf, adjust.method = "BH")
-  res$Gene <- rownames(res)
-  res <- res[!is.na(res$adj.P.Val), ]
+  
+  if (!is.null(sym_map)) {
+    res$Gene <- sym_map[rownames(res)]
+    res <- res[!is.na(res$adj.P.Val) & !is.na(res$Gene), ]
+    res <- res[order(res$adj.P.Val), ]
+    res <- res[!duplicated(res$Gene), ]   # Keep probe with lowest adj.P.Val!
+  } else {
+    res$Gene <- rownames(res)
+    res <- res[!is.na(res$adj.P.Val), ]
+  }
   
   res$Direction <- "Not Sig"
   res$Direction[res$adj.P.Val < 0.05 & res$logFC >  0.585] <- "Up"
   res$Direction[res$adj.P.Val < 0.05 & res$logFC < -0.585] <- "Down"
   
-  cat("\n===", dataset_id, "(limma) ===", "\n")
+  cat("\n===", dataset_id, "(limma - lowest adj.P.Val) ===", "\n")
   print(table(group))
   print(table(res$Direction))
   
