@@ -1,5 +1,6 @@
-data_raw/
-results/
-.Rproj.user/
-.RData
-.Rhistory
+# Ignore everything by default
+*
+
+# Allow only the scripts folder and its contents
+!/scripts/
+!/scripts/**

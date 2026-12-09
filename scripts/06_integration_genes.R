@@ -20,6 +20,7 @@ armA_ids  <- c("GSE9723", "GSE12121", "GSE87539", "GSE192887", "GSE297378")
 armA_list <- lapply(armA_ids, get_up_down)
 names(armA_list) <- armA_ids
 
+
 pg_up   <- unique(unlist(lapply(armA_list, `[[`, "up")))
 pg_down <- unique(unlist(lapply(armA_list, `[[`, "down")))
 

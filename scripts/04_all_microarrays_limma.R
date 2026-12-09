@@ -5,11 +5,39 @@
 source("scripts/00_pipeline_functions.R")
 library(GEOquery)
 library(Biobase)
+library(data.table)
 
-# Helper to load Series Matrix safely (handles single ExpressionSet)
-load_gse_matrix <- function(filepath) {
-  obj <- getGEO(filename = filepath)
+dir.create("results/figures", recursive = TRUE, showWarnings = FALSE)
+
+# Helper to load Series Matrix safely as an ExpressionSet (uses local GPL cache)
+load_gse_matrix <- function(filepath, destdir = "data_raw") {
+  obj <- getGEO(filename = filepath,
+                destdir = destdir,
+                returnType = "ExpressionSet")
   if (is.list(obj)) obj <- obj[[1]]
+  
+  # Safety fallback in case GEOquery ever returns a SummarizedExperiment
+  if (inherits(obj, "SummarizedExperiment")) {
+    pd <- as.data.frame(SummarizedExperiment::colData(obj), check.names = FALSE)
+    fd <- as.data.frame(SummarizedExperiment::rowData(obj), check.names = FALSE)
+    if (length(SummarizedExperiment::assays(obj)) > 0 && nrow(obj) > 0) {
+      mat <- as.matrix(SummarizedExperiment::assay(obj))
+      rownames(pd) <- colnames(mat)
+      rownames(fd) <- rownames(mat)
+      obj <- Biobase::ExpressionSet(
+        assayData   = mat,
+        phenoData   = Biobase::AnnotatedDataFrame(pd),
+        featureData = Biobase::AnnotatedDataFrame(fd)
+      )
+    } else {
+      mat <- matrix(numeric(0), nrow = 0, ncol = nrow(pd),
+                    dimnames = list(NULL, rownames(pd)))
+      obj <- Biobase::ExpressionSet(
+        assayData = mat,
+        phenoData = Biobase::AnnotatedDataFrame(pd)
+      )
+    }
+  }
   return(obj)
 }
 
@@ -17,11 +45,12 @@ load_gse_matrix <- function(filepath) {
 # ARM B: PRIMARY BREAST CANCER COHORTS (GPL570)
 # ==============================================================================
 
-# --- 1. GSE42568 (17 Normal vs 104 Tumor) --------------------------------------
+# --- 1. GSE42568 (17 Normal vs 104 Tumor) -------------------------------------
 g42 <- load_gse_matrix("data_raw/GSE42568_series_matrix.txt.gz")
 m42 <- pData(g42)
 grp42 <- factor(ifelse(grepl("normal", paste(m42$title, m42$source_name_ch1), ignore.case = TRUE),
-                       "Normal", "Tumor"), levels = c("Normal", "Tumor"))
+                       "Normal", "Tumor"),
+                levels = c("Normal", "Tumor"))
 stopifnot(sum(grp42 == "Normal") == 17, sum(grp42 == "Tumor") == 104)
 
 expr42 <- prepare_microarray(exprs(g42), fData(g42)$`Gene Symbol`)
@@ -85,10 +114,10 @@ res_12121 <- run_limma_pipeline(expr12, grp12, "GSE12121",
                                 "GSE12121: P. gingivalis vs. Sham (HIGK)")
 
 # --- 6. GSE87539 (HIOEC 15-week P. gingivalis vs Control; GPL23178 mapping) ---
-g87 <- data.table::fread(
-  "data_raw/GSE87539/GSE87539_Gene_Level-Normalized.SST-RMA-GENE-FULL.TXT.gz",
-  data.table = FALSE
-)
+con87 <- gzfile("data_raw/GSE87539/GSE87539_Gene_Level-Normalized.SST-RMA-GENE-FULL.TXT.gz", "rt")
+g87 <- read.delim(con87, comment.char = "#", check.names = FALSE)
+close(con87)
+
 t23178 <- GEOquery::Table(getGEO(filename = "data_raw/GPL23178.soft.gz"))
 
 # Extract clean Gene Symbol (2nd field in "//") while dropping lnc- & NONHSA*
@@ -111,8 +140,14 @@ t23178$CleanSymbol <- extract_gpl23178_symbol(t23178$gene_assignment)
 idx87 <- match(g87$transcript_cluster_id, t23178$ID)
 sym87 <- t23178$CleanSymbol[idx87]
 
+# Print GSE87539 metadata & column names to confirm RNA1 = Control, RNA2 = Infected
+g87_meta <- pData(load_gse_matrix("data_raw/GSE87539-GPL22516_series_matrix.txt.gz"))
+print(g87_meta[, c("geo_accession", "title", "source_name_ch1")])
+
 # Select the 6 signal columns (RNA1 = Control, RNA2 = 15-week P. gingivalis)
 sig_cols87 <- grep("sst-rma-gene-full-Signal", colnames(g87), value = TRUE)
+print(sig_cols87)
+
 grp87 <- factor(ifelse(grepl("^RNA1", sig_cols87), "Control", "Infected"),
                 levels = c("Control", "Infected"))
 stopifnot(sum(grp87 == "Control") == 3, sum(grp87 == "Infected") == 3)
@@ -120,3 +155,12 @@ stopifnot(sum(grp87 == "Control") == 3, sum(grp87 == "Infected") == 3)
 expr87 <- prepare_microarray(as.matrix(g87[, sig_cols87]), sym87)
 res_87539 <- run_limma_pipeline(expr87, grp87, "GSE87539",
                                 "GSE87539: 15-week P. gingivalis vs. Control (HIOEC)")
+
+# --- Summary across all 6 cohorts ---------------------------------------------
+all_res <- list(GSE42568 = res_42568, GSE45827 = res_45827, GSE10810 = res_10810,
+                GSE9723  = res_9723,  GSE12121 = res_12121, GSE87539 = res_87539)
+cat("\n=== DEG SUMMARY ===\n")
+for (nm in names(all_res)) {
+  cat(nm, ":\n")
+  if ("Direction" %in% colnames(all_res[[nm]])) print(table(all_res[[nm]]$Direction))
+}

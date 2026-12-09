@@ -4,16 +4,26 @@
 
 library(GEOquery)
 library(Biobase)
+library(SummarizedExperiment)
 library(DESeq2)
 library(org.Hs.eg.db)
 library(AnnotationDbi)
 library(data.table)
 library(ggplot2)
 
+dir.create("results/figures", recursive = TRUE, showWarnings = FALSE)
+
 # 1. LOAD RAW INTEGER COUNTS & SAMPLE METADATA
 raw <- fread("data_raw/GSE192887/GSE192887_raw_counts.tsv.gz", data.table = FALSE)
 gse <- getGEO(filename = "data_raw/GSE192887_series_matrix.txt.gz")
-meta <- pData(gse)
+if (is.list(gse)) gse <- gse[[1]]
+
+# Handle both SummarizedExperiment (newer GEOquery) and ExpressionSet (older GEOquery)
+meta <- if (inherits(gse, "SummarizedExperiment")) {
+  as.data.frame(SummarizedExperiment::colData(gse))
+} else {
+  Biobase::pData(gse)
+}
 
 # 2. EXCLUDE SUPERNATANT SAMPLES (Keep only Control & P. gingivalis)
 keep_samples <- grepl("Control|P\\. gingivalis", meta$title)
@@ -25,7 +35,9 @@ colData <- data.frame(
   row.names = meta_sub$geo_accession,
   group = factor(group, levels = c("Control", "Infected"))
 )
-table(colData$group) # Must show Control = 3, Infected = 3!
+print(table(colData$group)) # Must show Control = 3, Infected = 3!
+stopifnot(sum(colData$group == "Control") == 3,
+          sum(colData$group == "Infected") == 3)
 
 # 3. ALIGN COUNT MATRIX TO METADATA & PRE-FILTER
 rownames(raw) <- as.character(raw$GeneID)
@@ -66,11 +78,11 @@ res_df <- res_df[!duplicated(res_df$Gene), ]
 res_df$Direction <- "Not Sig"
 res_df$Direction[res_df$padj < 0.05 & res_df$log2FoldChange >  0.585] <- "Up"
 res_df$Direction[res_df$padj < 0.05 & res_df$log2FoldChange < -0.585] <- "Down"
-table(res_df$Direction)
+print(table(res_df$Direction))
 
 # Biological Sanity Check: Classic P. gingivalis inflammatory markers should be UP!
-res_df[res_df$Gene %in% c("IL6", "CXCL8", "TNF", "PTGS2", "NFKBIA"),
-       c("Gene", "log2FoldChange", "padj", "Direction")]
+print(res_df[res_df$Gene %in% c("IL6", "CXCL8", "TNF", "PTGS2", "NFKBIA"),
+             c("Gene", "log2FoldChange", "padj", "Direction")])
 
 # Save CSVs
 write.csv(res_df, "results/GSE192887_all_genes.csv", row.names = FALSE)
