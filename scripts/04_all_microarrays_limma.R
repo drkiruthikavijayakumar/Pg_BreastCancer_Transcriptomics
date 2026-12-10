@@ -9,11 +9,12 @@ library(data.table)
 
 dir.create("results/figures", recursive = TRUE, showWarnings = FALSE)
 
-# Helper to load Series Matrix safely as an ExpressionSet (uses local GPL cache)
 load_gse_matrix <- function(filepath, destdir = "data_raw") {
-  obj <- getGEO(filename = filepath,
-                destdir = destdir,
-                returnType = "ExpressionSet")
+  if ("returnType" %in% names(formals(GEOquery::getGEO))) {
+    obj <- getGEO(filename = filepath, destdir = destdir, returnType = "ExpressionSet")
+  } else {
+    obj <- getGEO(filename = filepath, destdir = destdir)
+  }
   if (is.list(obj)) obj <- obj[[1]]
   
   # Safety fallback in case GEOquery ever returns a SummarizedExperiment

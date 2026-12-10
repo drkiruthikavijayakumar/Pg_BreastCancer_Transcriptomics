@@ -12,11 +12,12 @@ suppressPackageStartupMessages({
 
 dir.create("results/figures", recursive = TRUE, showWarnings = FALSE)
 
-# Helper to safely extract sample metadata regardless of GEOquery return class
 get_geo_meta <- function(filepath) {
-  obj <- getGEO(filename = filepath,
-                destdir = "data_raw",
-                returnType = "ExpressionSet")
+  if ("returnType" %in% names(formals(GEOquery::getGEO))) {
+    obj <- getGEO(filename = filepath, destdir = "data_raw", returnType = "ExpressionSet")
+  } else {
+    obj <- getGEO(filename = filepath, destdir = "data_raw")
+  }
   if (is.list(obj)) obj <- obj[[1]]
   if (inherits(obj, "SummarizedExperiment")) {
     return(as.data.frame(SummarizedExperiment::colData(obj), check.names = FALSE))

@@ -1,6 +1,9 @@
-# Ignore everything by default
+# Ignore everything by default (no raw data, results, or temp files)
 *
 
-# Allow only the scripts folder and its contents
+# Allow only scripts, README, .gitignore, and RStudio project file
+!.gitignore
+!README.md
+!*.Rproj
 !/scripts/
 !/scripts/**
