@@ -26,7 +26,7 @@ Open **`Pg_BreastCancer_Transcriptomics.Rproj`** in RStudio and run the scripts 
 5. `scripts/05_all_rnaseq_deseq2.R` — Differential expression (`DESeq2` + `org.Hs.eg.db`) and 300-DPI volcano plots for the 2 bulk RNA-Seq cohorts (`GSE192887`, `GSE297378`).
 6. `scripts/06_integration_genes.R` — Direction-matched integration (Arm A union ∩ Arm B 3-way intersection) and 300-DPI Venn diagrams.
 7. `scripts/07_enrichment_analysis.R` — GO (BP/CC/MF), KEGG, WikiPathways, and MSigDB Hallmark enrichment (`clusterProfiler`, `msigdbr`).
-8. `scripts/08_timer2_heatmap.R` — Generates the purity-adjusted **TIMER3.0** TCGA-BRCA immune/CAF correlation summary table and 300-DPI heatmap from exported TIMER3.0 CSV files placed in `Timer_results/`.
+8. `scripts/08_timer2_heatmap.R` — Generates the purity-adjusted TIMER3.0 TCGA-BRCA immune/CAF correlation summary table and 300-DPI heatmap from exported TIMER3.0 CSV files placed in `Timer_results/`.
 9. `scripts/09_–13_*` *(Figure 2–6 assembly scripts)* — Generates combined 300-DPI multi-panel publication figures (Volcano/Venn, ShinyGO enrichment, STRING/Cytoscape PPI hubs, GEPIA2/UALCAN/HPA validation, and Kaplan–Meier/TIMER3.0 panels).
 
 *(Note: `02_GSE42568_limma.R` and `03_GSE192887_deseq2.R` are single-cohort reference/teaching templates.)*
